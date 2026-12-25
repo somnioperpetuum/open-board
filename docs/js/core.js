@@ -6,10 +6,24 @@ import { load, save, KEY, trouble } from './store.js';
 export const $ = (id) => document.getElementById(id);
 export const COLOR = { w: 'white', b: 'black' };
 export const app = { state: load(), run: 0, mode: 'today', session: null };
-export const persist = () => save(app.state);
+
+// Saves, and notes when lines were added or removed, so that devices can be joined later.
+let ids = new Set(app.state.lines.map((l) => l.id));
+export function rebase() { ids = new Set(app.state.lines.map((l) => l.id)); }
+export function persist() {
+  const { lines, gone } = app.state;
+  const now = Date.now();
+  const have = new Set(lines.map((l) => l.id));
+  for (const l of lines) l.at ||= Math.max(now, (gone[l.id] || 0) + 1);
+  for (const id of ids) if (!have.has(id)) gone[id] = now;
+  ids = have;
+  const ok = save(app.state);
+  app.onsave?.();
+  return ok;
+}
 
 // Another tab saved something: carry on from its state instead of overwriting it.
-addEventListener('storage', (e) => { if (e.key === KEY && e.newValue) app.state = load(); });
+addEventListener('storage', (e) => { if (e.key === KEY && e.newValue) { app.state = load(); rebase(); } });
 trouble.storage = () => { $('ctx').textContent = 'Storage is full: progress is not being saved'; };
 
 // Links may only lead to these sites, whatever the data says.

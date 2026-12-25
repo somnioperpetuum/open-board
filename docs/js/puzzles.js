@@ -127,10 +127,11 @@ export async function puzzles(theme) {
 
 function score(p, ok) {
   const { puz } = app.state;
+  puz.at = Date.now();
   if (p.again) {
     if (!puz.again[p.id]) return; // changed in another tab
     grade(puz.again[p.id].card, ok);
-    if (puz.again[p.id].card.reps >= 3) delete puz.again[p.id];
+    if (puz.again[p.id].card.reps >= 3) { delete puz.again[p.id]; puz.done[p.id] = 2; }
   } else {
     puz.done[p.id] = ok ? 1 : 0;
     puz.n += 1;

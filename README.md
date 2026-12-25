@@ -13,7 +13,7 @@ Type your Lichess or Chess.com username in the menu and the app shows which open
 It works on a phone and on a computer. Keys: Enter to go on, H for a hint, Escape to close.
 
 ## Privacy
-There is no server and no account. Games, progress and settings stay in your browser. The app only talks to `lichess.org` and `api.chess.com`, to fetch public games and puzzles. There is no tracking. Lichess sees your IP address when the app fetches puzzles from time to time, as with any visit.
+Games, progress and settings stay in your browser. The app only talks to `lichess.org` and `api.chess.com`, to fetch public games and puzzles. Sync is optional: if you sign in, your progress also goes to your own Firebase project, where only your account can read it. There is no tracking. Lichess sees your IP address when the app fetches puzzles from time to time, as with any visit.
 
 Pages on the same `github.io` address share browser storage, so other projects published there could technically read this app's data. A custom domain separates them.
 
@@ -25,6 +25,20 @@ No build step, plain JavaScript:
 After changing anything in `docs/`, run `npm run stamp` (it updates the offline file list) and `npm test`.
 
 On GitHub Pages: Settings, Pages, deploy from branch `main`, folder `/docs`.
+
+## Sync between devices (optional)
+Uses a free Firebase project, without its library.
+
+1. Create a project and turn on **Authentication** with email and password. Add your user there, and switch off sign-up for others.
+2. Create a **Realtime Database** with these rules:
+
+       { "rules": { "users": { "$uid": {
+         ".read": "auth != null && auth.uid === $uid",
+         ".write": "auth != null && auth.uid === $uid" } } } }
+
+3. Put the web API key and the database address in `docs/js/config.js`, then run `npm run stamp`. Neither is a secret: the sign-in and the rules protect the data.
+
+Each device writes only its own copy and joins it with the others (`docs/js/merge.js`), so nothing is overwritten.
 
 ## Credits
 - Board: [chessground](https://github.com/lichess-org/chessground), GPL-3.0-or-later

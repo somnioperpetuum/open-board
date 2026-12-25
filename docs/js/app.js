@@ -6,6 +6,7 @@ import { miniatures, lessons } from './library.js';
 import { menu, backupText } from './menu.js';
 import { ready } from './games.js';
 import { todayScreen } from './session.js';
+import { start } from './sync.js';
 
 // Last line of defence: whatever breaks, there is always a way on.
 function oops() {
@@ -37,7 +38,7 @@ document.addEventListener('pointerdown', (e) => { if (!$('sheet').hidden && !e.t
 
 syncCards(app.state);
 persist();
-ready.finally(todayScreen);
+ready.finally(() => { todayScreen(); start(); });
 navigator.storage?.persist?.().catch(() => {});
 
 // A new version waits until you choose to load it, so files of two versions never mix.

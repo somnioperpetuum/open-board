@@ -149,7 +149,9 @@ export async function lessonList() {
     c.books.forEach((b) => {
       const del = quiet('Remove', async () => {
         if (!del.dataset.armed) { del.dataset.armed = '1'; del.textContent = 'Remove?'; return; }
+        app.state.gone[`book:${b.name}`] = Date.now();
         await put('books', c.books.filter((x) => x !== b));
+        persist();
         lessonList();
       }, 'danger');
       body.append(el('div', { className: 'headrow' }, el('h2', { textContent: b.name }), del));
@@ -194,7 +196,9 @@ function bookForm() {
     const book = parseBook(f.name.replace(/\.pgn$/i, ''), await f.text());
     if (!book.lessons.length) { msg.textContent = 'I could not read any games in that file.'; return; }
     const { skipped, ...keep } = book;
+    keep.at = Date.now();
     const saved = await put('books', [...await get('books', []), keep]);
+    persist();
     await lessonList();
     if (skipped || !saved) $('sheetBody').prepend(el('p', { className: 'mute small', textContent: [skipped && `${skipped} games could not be read or were past the limit of 300.`, !saved && 'There is no room to save this book, so it will be gone after you close the app.'].filter(Boolean).join(' ') }));
   });

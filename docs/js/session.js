@@ -8,6 +8,7 @@ import { lessons, miniatures, nextLesson } from './library.js';
 import { chooser } from './openings.js';
 import { openImport } from './games.js';
 import { engine } from './engine.js';
+import { enabled, signedIn, openSync } from './sync.js';
 
 const LENGTHS = {
   short: { t: 'Short', min: 10, lines: 2, vary: 1, puzzles: 2, lesson: 0, mini: 0 },
@@ -52,7 +53,7 @@ export async function todayScreen() {
   }
   if (!state.lines.length) {
     text('What do you want to play?', 'Choose your openings, or bring in your games and I will find what you already play.', 'Open Board');
-    actions(quiet('Choose my openings', () => chooser(), 'strong'), ['Import my games', openImport]);
+    actions(quiet('Choose my openings', () => chooser(), 'strong'), ['Import my games', openImport], enabled && !signedIn() && ['Sign in', openSync]);
     return;
   }
   const steps = await plan();

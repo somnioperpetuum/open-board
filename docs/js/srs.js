@@ -27,6 +27,7 @@ export function grade(card, ok, now = Date.now()) {
     card.due = now + 10 * MIN;
   }
   card.seen = true;
+  card.at = now;
   return card;
 }
 

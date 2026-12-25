@@ -46,7 +46,7 @@ export function mergeLines(state, found) {
   const keep = state.lines.filter((l) => l.from !== 'games' || positionsOf(l).some((p) => state.cards[p.key]?.reps > 0));
   const extra = found.filter((n) => !keep.some((o) => id(o).startsWith(id(n)) || (o.from !== 'games' && id(n).startsWith(id(o)))));
   const old = keep.filter((o) => o.from !== 'games' || !extra.some((n) => id(n).startsWith(id(o))));
-  return [...old, ...extra.map((l) => ({ id: Math.random().toString(36).slice(2), ...l }))];
+  return [...old, ...extra.map((l) => ({ id: `g:${id(l).trim()}`, ...l }))];
 }
 
 export function moveText(moves, upto) {

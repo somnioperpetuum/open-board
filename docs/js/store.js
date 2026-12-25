@@ -9,7 +9,7 @@ export function emptyState() {
     v: 1, lines: [], cards: {}, newToday: { day: '', n: 0 },
     users: { lichess: '', chesscom: '' }, since: {}, gameCount: 0,
     puz: { rating: 0, n: 0, done: {}, again: {}, themes: {} },
-    mini: {}, lessons: {}, days: {}, length: 'normal',
+    mini: {}, lessons: {}, days: {}, gone: {}, length: 'normal',
   };
 }
 
@@ -42,7 +42,7 @@ export function legalLine(moves, fen) {
 
 const cleanCard = (c) => (isObj(c) ? {
   san: str(c.san, 12), due: num(c.due), ivl: num(c.ivl), ease: Math.min(3, Math.max(1.3, num(c.ease, 2.5))),
-  reps: num(c.reps), lapses: num(c.lapses), seen: !!c.seen,
+  reps: num(c.reps), lapses: num(c.lapses), seen: !!c.seen, at: num(c.at),
 } : undefined);
 
 function cleanAgain(a) {
@@ -63,7 +63,7 @@ export function normalise(d) {
   const puz = isObj(d.puz) ? d.puz : {};
   const lines = (Array.isArray(d.lines) ? d.lines : []).slice(0, 500)
     .filter((l) => isObj(l) && (l.color === 'w' || l.color === 'b') && legalLine(l.moves))
-    .map((l) => ({ id: str(l.id, 90) || Math.random().toString(36).slice(2), color: l.color, name: str(l.name) || 'Line', moves: l.moves, from: ['games', 'pick', 'own'].includes(l.from) ? l.from : 'own', ...(typeof l.op === 'string' ? { op: str(l.op, 40) } : {}), ...(typeof l.note === 'string' ? { note: str(l.note, 300) } : {}) }));
+    .map((l) => ({ id: str(l.id, 90) || Math.random().toString(36).slice(2), color: l.color, name: str(l.name) || 'Line', moves: l.moves, from: ['games', 'pick', 'own'].includes(l.from) ? l.from : 'own', ...(Number.isFinite(l.at) ? { at: l.at } : {}), ...(typeof l.op === 'string' ? { op: str(l.op, 40) } : {}), ...(typeof l.note === 'string' ? { note: str(l.note, 300) } : {}) }));
   return {
     ...e,
     lines,
@@ -74,16 +74,21 @@ export function normalise(d) {
     gameCount: num(d.gameCount),
     puz: {
       rating: Math.min(3200, Math.max(0, num(puz.rating))), n: num(puz.n),
-      done: cleanMap(puz.done, (v) => (v ? 1 : 0)),
+      at: num(puz.at),
+      done: cleanMap(puz.done, (v) => (v === 2 ? 2 : v ? 1 : 0)),
       again: cleanMap(puz.again, cleanAgain, 500),
       themes: cleanMap(puz.themes, (v) => (Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1]) ? [v[0], v[1]] : undefined)),
     },
     mini: cleanMap(d.mini, stamp),
     lessons: cleanMap(d.lessons, stamp),
     days: cleanMap(d.days, (v) => (Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1]) ? [v[0], v[1]] : undefined)),
+    gone: cleanMap(d.gone, (v) => (Number.isFinite(v) && v > Date.now() - 180 * 864e5 ? v : undefined)),
     length: ['short', 'normal', 'long'].includes(d.length) ? d.length : 'normal',
   };
 }
+
+export const cleanBooks = (books) => (Array.isArray(books) ? books : []).filter((b) => isObj(b) && typeof b.name === 'string' && Array.isArray(b.lessons)
+  && b.lessons.every((l) => isObj(l) && typeof l.t === 'string' && typeof l.i === 'string' && typeof l.m === 'string' && (l.s === 'w' || l.s === 'b') && legalLine(l.m.split(' '), l.fen)));
 
 export const isBackup = (d) => isObj(d) && d.v === 1 && Array.isArray(d.lines);
 
