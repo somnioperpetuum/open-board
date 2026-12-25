@@ -19,9 +19,10 @@
 </head>
 <body>
 <header class="top">
-  <span id="ctx">Review</span>
+  <span id="ctx">Today</span>
   <button id="menuBtn" class="icon" type="button" aria-label="Menu"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M5 9h14M5 15h14"/></svg></button>
 </header>
+<div id="steps" hidden></div>
 
 <main>
   <div class="boardwrap"><div id="board" class="cg-wrap"></div></div>
@@ -33,7 +34,8 @@
 </main>
 
 <nav class="modes" aria-label="Modes">
-  <button type="button" data-mode="review" aria-current="page">Review</button>
+  <button type="button" data-mode="today" aria-current="page">Today</button>
+  <button type="button" data-mode="openings">Openings</button>
   <button type="button" data-mode="puzzles">Puzzles</button>
   <button type="button" data-mode="miniatures">Miniatures</button>
   <button type="button" data-mode="lessons">Lessons</button>

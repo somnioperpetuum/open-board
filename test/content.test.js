@@ -3,8 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Chess } from '../docs/vendor/chess.js';
-import { STARTER } from '../docs/js/starter.js';
-import { positionsOf, parseMoves } from '../docs/js/repertoire.js';
+import { positionsOf } from '../docs/js/repertoire.js';
 import { fresh, grade } from '../docs/js/srs.js';
 import { stamp } from '../tools/stamp.js';
 
@@ -37,8 +36,24 @@ test('opening ideas start with legal moves', () => {
   for (const i of data('ideas')) { const c = new Chess(); i.m.split(' ').forEach((m) => c.move(m)); assert.ok(i.w && i.b && i.a, i.t); }
 });
 
-test('sample lines contain moves to learn', () => {
-  for (const l of STARTER) assert.ok(positionsOf({ color: l.color, moves: parseMoves(l.moves) }).length > 2, l.name);
+test('openings: every variation is legal, short, ends on your move and never contradicts itself', () => {
+  const { groups, openings } = data('openings');
+  for (const o of openings) {
+    const color = o.g[0] === 'w' ? 'w' : 'b';
+    assert.ok(groups.some((g) => g.id === o.g), o.id);
+    new Chess(); o.b.split(' ').reduce((c, m) => { c.move(m); return c; }, new Chess());
+    const book = new Map();
+    for (const [name, line, note] of o.l) {
+      const moves = line.split(' ');
+      assert.ok(moves.length <= 12 && note, `${o.id} ${name}`);
+      assert.equal(moves.length % 2 === 1, color === 'w', `${o.id} ${name}`);
+      for (const p of positionsOf({ color, moves })) {
+        const pos = p.key.slice(0, p.key.lastIndexOf('|'));
+        assert.equal(book.get(pos) || p.san, p.san, `${o.id} ${name}`);
+        book.set(pos, p.san);
+      }
+    }
+  }
 });
 
 test('spaced repetition grows on success and resets on a miss', () => {

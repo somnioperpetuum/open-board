@@ -1,13 +1,15 @@
 // The menu: games, repertoire, progress, backup.
-import { app, persist, el, quiet, openSheet, closeSheet, COLOR } from './core.js';
+import { app, persist, el, quiet, openSheet, closeSheet, COLOR, pause } from './core.js';
 import { get, put, normalise, legalLine, isBackup, keepUndo, readUndo, dropUndo } from './store.js';
 import { positionsOf, syncCards, activeCards, moveText } from './repertoire.js';
 import { engine } from './engine.js';
 import { importForm, scan, scanState } from './games.js';
-import { build, review, useStarter } from './review.js';
+import { build } from './review.js';
+import { chooser } from './openings.js';
+import { todayScreen, history } from './session.js';
 import { weakest, themeName, puzzles } from './puzzles.js';
 
-const changed = () => { syncCards(app.state); persist(); if (app.mode === 'review') review(); };
+const changed = () => { syncCards(app.state); persist(); app.session = null; if (app.mode === 'today' || app.mode === 'openings') todayScreen(); };
 
 async function swap(next, books) {
   app.state = next;
@@ -51,30 +53,29 @@ export async function menu() {
       ['Miniatures seen', Object.keys(state.mini).length],
     ];
     body.append(el('h2', { textContent: 'Progress' }), ...facts.map(([k, v]) => el('div', { className: 'row' }, el('span', { textContent: k }), el('span', { className: 'num', textContent: v }))));
+    body.append(quiet('My sessions', history));
     const weak = weakest();
-    if (weak) body.append(quiet(`Practise your weak spot: ${themeName(weak)}`, () => { closeSheet(); puzzles(weak); }));
+    if (weak) body.append(quiet(`Practise your weak spot: ${themeName(weak)}`, () => { closeSheet(); pause(); puzzles(weak); }));
 
     // Repertoire
-    for (const color of ['w', 'b']) {
-      const lines = state.lines.filter((l) => l.color === color);
-      body.append(el('h2', { textContent: `Lines as ${COLOR[color]}` }));
-      if (!lines.length) body.append(el('p', { className: 'mute', textContent: 'No lines yet.' }));
-      for (const l of lines) {
-        const ps = positionsOf(l);
-        const learned = ps.filter((p) => state.cards[p.key]?.reps > 0).length;
-        const del = quiet('Delete', () => {
-          if (!del.dataset.armed) { del.dataset.armed = '1'; del.textContent = 'Delete?'; return; }
-          app.state.lines = app.state.lines.filter((x) => x.id !== l.id);
-          changed();
-          menu();
-        }, 'danger');
-        body.append(el('div', { className: 'row' }, el('span', {},
-          el('span', { className: 'rt', textContent: l.name }),
-          el('span', { className: 'mute small', textContent: moveText(l.moves, l.moves.length) }),
-          el('span', { className: 'mute small', textContent: `${learned} of ${ps.length} moves learned` })), del));
-      }
+    const groups = new Map();
+    for (const l of state.lines) { const k = l.op || l.id; groups.set(k, [...(groups.get(k) || []), l]); }
+    body.append(el('h2', { textContent: 'My openings' }));
+    if (!groups.size) body.append(el('p', { className: 'mute', textContent: 'Nothing chosen yet.' }));
+    for (const [k, ls] of groups) {
+      const ps = new Set(ls.flatMap((l) => positionsOf(l).map((p) => p.key)));
+      const learned = [...ps].filter((p) => state.cards[p]?.reps > 0).length;
+      const del = quiet('Remove', () => {
+        if (!del.dataset.armed) { del.dataset.armed = '1'; del.textContent = 'Remove?'; return; }
+        app.state.lines = app.state.lines.filter((x) => (x.op || x.id) !== k);
+        changed();
+        menu();
+      }, 'danger');
+      body.append(el('div', { className: 'row' }, el('span', {},
+        el('span', { className: 'rt', textContent: ls[0].op ? ls[0].name.split(' · ')[0] : ls[0].name }),
+        el('span', { className: 'mute small', textContent: `${COLOR[ls[0].color][0].toUpperCase()}${COLOR[ls[0].color].slice(1)}. ${ls[0].op ? `${ls.length} variations` : moveText(ls[0].moves, ls[0].moves.length)}, ${learned} of ${ps.size} moves learned` })), del));
     }
-    body.append(el('div', { className: 'btns' }, quiet('New line as White', () => build('w')), quiet('New line as Black', () => build('b')), state.lines.length ? null : quiet('Use sample lines', useStarter)));
+    body.append(el('div', { className: 'btns' }, quiet('Choose openings', () => chooser(), 'strong'), quiet('Write my own line', () => build('w'))));
 
     // Backup
     const area = el('textarea', { id: 'backup', rows: 3, spellcheck: false, placeholder: 'Paste a backup here to restore it' });

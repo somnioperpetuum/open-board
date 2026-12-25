@@ -5,7 +5,7 @@ import { load, save, KEY, trouble } from './store.js';
 
 export const $ = (id) => document.getElementById(id);
 export const COLOR = { w: 'white', b: 'black' };
-export const app = { state: load(), run: 0, mode: 'review' };
+export const app = { state: load(), run: 0, mode: 'today', session: null };
 export const persist = () => save(app.state);
 
 // Another tab saved something: carry on from its state instead of overwriting it.
@@ -47,6 +47,7 @@ export function begin(mode) {
   onMove = null;
   cg.set({ drawable: { autoShapes: [] } });
   actions();
+  app.paint?.();
   for (const b of document.querySelectorAll('.modes button')) {
     if (b.dataset.mode === mode) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
@@ -54,6 +55,13 @@ export function begin(mode) {
   const run = app.run;
   return () => app.run === run;
 }
+
+// ---------- study sessions ----------
+// Inside a session the way on is always the next step; outside it, whatever the screen offers.
+export const inSession = () => !!app.session?.active;
+export const onward = (label, fn) => (inSession() ? quiet('Continue', () => app.advance(), 'strong') : quiet(label, fn, 'strong'));
+export function pause() { if (app.session) app.session.active = false; }
+export function tally(ok) { if (inSession()) { app.session.all += 1; app.session.ok += ok ? 1 : 0; } }
 
 // ---------- board ----------
 export let chess = new Chess();
@@ -134,7 +142,7 @@ export async function attempt(from, to) {
 // ---------- find the move ----------
 // Waits until the learner plays `san`. Resolves to { clean, mate }:
 // clean = right on the first try, without help. mate = found another checkmate.
-export function findMove(san, { alts = [], live, extra = [], wrongText = () => 'Try once more.' }) {
+export function findMove(san, { alts = [], live, extra = [], wrongText = () => 'Try once more.', altText = (m) => `${m} works too. The idea here is a different move.` }) {
   return new Promise((resolve) => {
     let clean = true;
     let hinted = false;
@@ -176,10 +184,53 @@ export function findMove(san, { alts = [], live, extra = [], wrongText = () => '
       if (chess.isCheckmate()) return finish(true);
       undo();
       draw(true);
-      if (alts.includes(mv.san)) return text('Also good', `${mv.san} works too. The idea here is a different move.`);
+      if (alts.includes(mv.san)) return text('Also good', altText(mv.san));
       clean = false;
       shake();
       text('Not quite', wrongText(mv.san));
+    };
+  });
+}
+
+// Lets the learner play any move and asks `judge` what it is worth.
+// judge(move) resolves to { ok, title, sub }. Not ok = take it back and try again.
+export function askMove({ live, judge, hint, extra = [] }) {
+  return new Promise((resolve, reject) => {
+    let clean = true;
+    let busy = false;
+    let hints = 0;
+    const fail = (e) => { onMove = null; reject(e); };
+    const menu = () => actions([hints ? 'Show a good move' : 'Hint', async () => {
+      if (busy) return;
+      busy = true; clean = false;
+      let u;
+      try { u = await hint(); } catch (e) { fail(e); return; }
+      if (!live()) return;
+      busy = false;
+      cg.set({ drawable: { autoShapes: [{ orig: u.slice(0, 2), dest: hints ? u.slice(2, 4) : undefined, brush: 'hint' }] } });
+      hints += 1;
+      menu();
+    }], ...extra);
+    menu();
+    draw(true);
+    onMove = async (from, to) => {
+      if (busy) return;
+      busy = true;
+      const mv = await attempt(from, to);
+      if (!live()) return;
+      if (!mv) { busy = false; draw(true); return; }
+      cg.set({ drawable: { autoShapes: [] } });
+      draw();
+      let v;
+      try { v = await judge(mv); } catch (e) { fail(e); return; }
+      if (!live()) return;
+      if (v.ok) { onMove = null; resolve({ ...v, clean, san: mv.san }); return; }
+      undo();
+      draw(true);
+      clean = false;
+      busy = false;
+      shake();
+      text(v.title, v.sub);
     };
   });
 }
@@ -220,7 +271,7 @@ export async function guide({ fen, moves, side, from = 0, alts = {}, notes = {},
     if (r.mate) return { clean, note: 'Another way to mate. Well seen.' };
     if (notes[i] && i < moves.length - 1) {
       text(moves[i], notes[i]);
-      await new Promise((go) => actions(['Continue', go]));
+      await new Promise((go) => actions(quiet('Continue', go, 'strong')));
     } else if (i < moves.length - 1) {
       text('Correct', '');
       actions();
@@ -228,6 +279,26 @@ export async function guide({ fen, moves, side, from = 0, alts = {}, notes = {},
     }
   }
   return live() ? { clean, note: notes[moves.length - 1] || '' } : null;
+}
+
+// A small still board for lists.
+const ROLE = { p: 'pawn', n: 'knight', b: 'bishop', r: 'rook', q: 'queen', k: 'king' };
+export function miniBoard(fen, side = 'w') {
+  const box = el('span', { className: 'cg-wrap mini' });
+  box.setAttribute('aria-hidden', 'true');
+  fen.split(' ')[0].split('/').forEach((rank, y) => {
+    let x = 0;
+    for (const ch of rank) {
+      if (/\d/.test(ch)) { x += +ch; continue; }
+      const p = document.createElement('piece');
+      p.className = `${ROLE[ch.toLowerCase()]} ${ch === ch.toLowerCase() ? 'black' : 'white'}`;
+      p.style.left = `${(side === 'w' ? x : 7 - x) * 12.5}%`;
+      p.style.top = `${(side === 'w' ? y : 7 - y) * 12.5}%`;
+      box.append(p);
+      x += 1;
+    }
+  });
+  return box;
 }
 
 // ---------- sheet ----------

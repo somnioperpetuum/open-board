@@ -11,13 +11,17 @@ export function parseMoves(text) {
 }
 
 // Your moves in a line, in order: [{ key, san, ply }]
+const seen = new WeakMap(); // a line's moves never change
 export function positionsOf(line) {
+  const known = seen.get(line);
+  if (known) return known;
   const chess = new Chess();
   const out = [];
   line.moves.forEach((san, ply) => {
     if (chess.turn() === line.color) out.push({ key: `${posKey(line.color, chess.fen())}|${san}`, san, ply });
     chess.move(san);
   });
+  seen.set(line, out);
   return out;
 }
 
@@ -36,12 +40,12 @@ export function activeCards(state) {
   return [...keys].map((k) => state.cards[k]).filter(Boolean);
 }
 
-// New lines from an import, plus the old ones that are yours or already practised.
+// New lines from your games, plus everything you chose, made or already practised.
 export function mergeLines(state, found) {
   const id = (l) => `${l.color} ${l.moves.join(' ')} `;
-  const keep = state.lines.filter((l) => l.from === 'own' || positionsOf(l).some((p) => state.cards[p.key]?.reps > 0));
-  const extra = found.filter((n) => !keep.some((o) => id(o).startsWith(id(n))));
-  const old = keep.filter((o) => o.from === 'own' || !extra.some((n) => id(n).startsWith(id(o))));
+  const keep = state.lines.filter((l) => l.from !== 'games' || positionsOf(l).some((p) => state.cards[p.key]?.reps > 0));
+  const extra = found.filter((n) => !keep.some((o) => id(o).startsWith(id(n)) || (o.from !== 'games' && id(n).startsWith(id(o)))));
+  const old = keep.filter((o) => o.from !== 'games' || !extra.some((n) => id(n).startsWith(id(o))));
   return [...old, ...extra.map((l) => ({ id: Math.random().toString(36).slice(2), ...l }))];
 }
 

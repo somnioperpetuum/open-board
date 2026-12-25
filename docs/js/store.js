@@ -9,7 +9,7 @@ export function emptyState() {
     v: 1, lines: [], cards: {}, newToday: { day: '', n: 0 },
     users: { lichess: '', chesscom: '' }, since: {}, gameCount: 0,
     puz: { rating: 0, n: 0, done: {}, again: {}, themes: {} },
-    mini: {}, lessons: {},
+    mini: {}, lessons: {}, days: {}, length: 'normal',
   };
 }
 
@@ -63,7 +63,7 @@ export function normalise(d) {
   const puz = isObj(d.puz) ? d.puz : {};
   const lines = (Array.isArray(d.lines) ? d.lines : []).slice(0, 500)
     .filter((l) => isObj(l) && (l.color === 'w' || l.color === 'b') && legalLine(l.moves))
-    .map((l) => ({ id: str(l.id, 40) || Math.random().toString(36).slice(2), color: l.color, name: str(l.name) || 'Line', moves: l.moves, from: ['games', 'sample', 'own'].includes(l.from) ? l.from : 'own' }));
+    .map((l) => ({ id: str(l.id, 90) || Math.random().toString(36).slice(2), color: l.color, name: str(l.name) || 'Line', moves: l.moves, from: ['games', 'pick', 'own'].includes(l.from) ? l.from : 'own', ...(typeof l.op === 'string' ? { op: str(l.op, 40) } : {}), ...(typeof l.note === 'string' ? { note: str(l.note, 300) } : {}) }));
   return {
     ...e,
     lines,
@@ -80,6 +80,8 @@ export function normalise(d) {
     },
     mini: cleanMap(d.mini, stamp),
     lessons: cleanMap(d.lessons, stamp),
+    days: cleanMap(d.days, (v) => (Array.isArray(v) && Number.isFinite(v[0]) && Number.isFinite(v[1]) ? [v[0], v[1]] : undefined)),
+    length: ['short', 'normal', 'long'].includes(d.length) ? d.length : 'normal',
   };
 }
 

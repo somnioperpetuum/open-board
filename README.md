@@ -2,12 +2,15 @@
 
 A quiet chess trainer. You open it and you are at the board.
 
-- **Review** drills short opening lines with spaced repetition. Each starts with four moves and grows once those sit well. After a line comes the idea behind the opening and what to avoid.
+- **Today** puts together a study session of 10, 20 or 40 minutes: openings, one variation, a lesson, and puzzles on the same theme.
+- **Openings** lets you choose what you play with White and with Black, from 29 openings with 145 variations. Lines are at most six moves long. Each starts with four and grows once those sit well. In *variations* the other side leaves your lines, often with a move you really met, and an engine tells you how sound your answer is.
 - **Puzzles** come from your own mistakes first, then from the Lichess library at your level.
 - **Miniatures** are famous short games and opening traps. Find the winner's moves.
 - **Lessons** are a course in six stages: first steps, tactics, mistakes to avoid, endgames, master plans and rarities. Add your own books as PGN files.
 
-Type your Lichess or Chess.com username in the menu and the app works out your openings from your public games. An engine in the browser checks them and looks for your mistakes.
+Type your Lichess or Chess.com username in the menu and the app shows which openings you already play and adds the replies you really meet. An engine in the browser looks for your mistakes and turns them into puzzles.
+
+It works on a phone and on a computer. Keys: Enter to go on, H for a hint, Escape to close.
 
 ## Privacy
 There is no server and no account. Games, progress and settings stay in your browser. The app only talks to `lichess.org` and `api.chess.com`, to fetch public games and puzzles. There is no tracking. Lichess sees your IP address when the app fetches puzzles from time to time, as with any visit.

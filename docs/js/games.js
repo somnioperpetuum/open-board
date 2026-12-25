@@ -1,11 +1,12 @@
 // Your games: import from Lichess and Chess.com, opening statistics, repertoire suggestions,
 // and puzzles made from your own mistakes.
 import { Chess } from '../vendor/chess.js';
-import { app, persist, el, quiet, text, actions, begin, setBoard, openSheet, closeSheet } from './core.js';
+import { app, persist, el, quiet, text, actions, begin, setBoard, openSheet, closeSheet, pause } from './core.js';
 import { get, put } from './store.js';
 import { analyse, chances, engine } from './engine.js';
-import { posKey, syncCards, mergeLines } from './repertoire.js';
-import { review } from './review.js';
+import { posKey, positionsOf, syncCards, mergeLines } from './repertoire.js';
+import { todayScreen } from './session.js';
+import { chooser, habits, sortLines } from './openings.js';
 
 const LIMIT = 600; // newest games per site
 const OPENING_PLIES = 14;
@@ -13,7 +14,7 @@ const LINE_PLIES = 12; // six moves each: enough to reach a sound position, shor
 
 let stats = {}; // position -> { move: [games, points] }
 export const ready = get('stats', {}).then((s) => { stats = s || {}; });
-export const habit = (color, fen) => stats[posKey(color, fen)];
+export const cellAt = (color, fen) => stats[posKey(color, fen)];
 
 // ---------- download ----------
 // Gives up when a site stays silent for 20 seconds, or when the import is cancelled.
@@ -144,7 +145,7 @@ async function buildStats(games) {
 }
 
 // ---------- repertoire from your games ----------
-async function suggest(color, games, step) {
+async function suggest(color, games, step, book) {
   const mine = games.filter((g) => g.c === color);
   const lines = [];
   let improved = 0;
@@ -155,6 +156,7 @@ async function suggest(color, games, step) {
     // Shallow search undervalues sound but modest openings such as the Caro-Kann, so be lenient early on.
     const tolerance = ply < 8 ? 16 : 11;
     const key = posKey(color, fen);
+    if (book.has(key)) return book.get(key); // what you chose comes first
     if (checked.has(key)) return checked.get(key);
     const ranked = Object.entries(cell).sort((a, b) => b[1][0] * (0.5 + b[1][1] / b[1][0]) - a[1][0] * (0.5 + a[1][1] / a[1][0]));
     let pick = ranked[0][0];
@@ -236,19 +238,20 @@ export async function importGames() {
   if (importing) return;
   importing = true;
   closeSheet();
-  const live = begin('review');
+  pause();
+  const live = begin('openings');
   setBoard();
   cancel = new AbortController();
   const stop = cancel;
   const say = (sub) => { if (live()) text('Reading your games', sub, 'Import'); };
   say('This takes a minute the first time.');
-  actions(['Cancel', () => { stop.abort(); review(); }]);
+  actions(['Cancel', () => { stop.abort(); todayScreen(); }]);
   try {
     await runImport(live, say, stop.signal);
   } catch (e) {
     if (live() && !stop.signal.aborted) {
       text('The import stopped', 'Nothing was lost. Your lines and progress are as before.', 'Import');
-      actions(['Try again', openImport], ['Back', review]);
+      actions(['Try again', openImport], ['Back', todayScreen]);
     }
   } finally { importing = false; }
 }
@@ -283,7 +286,7 @@ async function runImport(live, say, signal) {
   if (!games.length) {
     if (!live()) return;
     text('No games yet', notes.join(' ') || 'I found no standard games for that name.', 'Import');
-    actions(['Try again', openImport], ['Back', review]);
+    actions(['Try again', openImport], ['Back', todayScreen]);
     return;
   }
   await put('games', games);
@@ -292,22 +295,55 @@ async function runImport(live, say, signal) {
   stats = await buildStats(games);
   await put('stats', stats);
 
-  let n = 0;
-  const step = () => { say(`Checking your openings with the engine: ${++n} positions`); if (signal.aborted) throw new Error('cancelled'); };
-  const w = await suggest('w', games, step);
-  const b = await suggest('b', games, step);
   const { state } = app; // read again: other tabs or screens may have changed it
-  state.lines = mergeLines(state, [...w.lines, ...b.lines]);
   state.since = since;
   state.gameCount = games.length;
-  syncCards(state);
   persist();
+  const chosen = state.lines.some((l) => l.op);
+  const known = chosen ? [] : await habits();
+  let better = 0;
+  if (chosen || !known.length) {
+    let n = 0;
+    better = await refine(() => { say(`Checking your openings with the engine: ${++n} positions`); if (signal.aborted) throw new Error('cancelled'); });
+  }
   scan(24);
   if (!live()) return;
-  const better = w.improved + b.improved;
-  text('Your openings', [`${games.length} games, ${w.lines.length} lines as White and ${b.lines.length} as Black.`,
-    better && `The engine improved ${better} of your usual moves.`, engine.off && 'The engine could not start, so your moves were not checked.', ...notes].filter(Boolean).join(' '), 'Import');
-  actions(quiet('Start', review, 'strong'), ['See the lines', () => import('./menu.js').then((m) => m.menu())]);
+  const off = engine.off && 'The engine could not start, so moves were not checked.';
+  if (known.length) {
+    const say2 = { w: 'As White you mostly play the', be: 'Against 1.e4 it is the', bd: 'Against 1.d4 it is the' };
+    text('Your games are in', [`${games.length} games.`, ...known.filter((h) => say2[h.group.id]).map((h) => `${say2[h.group.id]} ${h.opening.t}.`), off, ...notes].filter(Boolean).join(' '), 'Import');
+    actions(quiet('Choose my openings', () => chooser(), 'strong'));
+    return;
+  }
+  text('Your games are in', [`${games.length} games. The replies you meet most are now in your lines.`, better && `The engine improved ${better} of your usual moves.`, off, ...notes].filter(Boolean).join(' '), 'Import');
+  actions(quiet('Start a session', todayScreen, 'strong'), ['My openings', () => chooser()]);
+}
+
+// Adds the replies you really meet to the openings you chose. Without a choice, it uses your habits.
+let refining = false;
+export async function refine(step = () => {}) {
+  if (refining) return 0;
+  refining = true;
+  try {
+    const games = await get('games', []);
+    if (!games.length) return 0;
+    const book = new Map();
+    for (const l of app.state.lines) if (l.from !== 'games') for (const p of positionsOf(l)) book.set(p.key.slice(0, p.key.lastIndexOf('|')), p.san);
+    const w = await suggest('w', games, step, book);
+    const b = await suggest('b', games, step, book);
+    const { state } = app;
+    const picks = state.lines.filter((l) => l.op);
+    const found = [...w.lines, ...b.lines].map((l) => {
+      const like = (k) => picks.find((p) => p.color === l.color && p.moves.slice(0, k).every((m, i) => l.moves[i] === m));
+      const near = like(4) || like(l.color === 'w' ? 3 : 2);
+      return near ? { ...l, op: near.op, name: `${near.name.split(' · ')[0]} · ${l.moves.filter((_, i) => (i % 2 === 0) !== (l.color === 'w')).at(-1)}, from your games` } : l;
+    });
+    state.lines = mergeLines(state, found);
+    sortLines();
+    syncCards(state);
+    persist();
+    return w.improved + b.improved;
+  } finally { refining = false; }
 }
 
 export function openImport() {

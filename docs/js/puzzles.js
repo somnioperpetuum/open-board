@@ -1,6 +1,6 @@
 // Puzzles: your own mistakes first, then the Lichess library at your level.
 import { Chess } from '../vendor/chess.js';
-import { app, persist, el, text, actions, begin, setBoard, guide, safeUrl } from './core.js';
+import { app, persist, el, text, actions, begin, setBoard, guide, safeUrl, inSession, onward, tally } from './core.js';
 import { get, put } from './store.js';
 import { fresh, grade } from './srs.js';
 import { scan } from './games.js';
@@ -90,6 +90,7 @@ export async function puzzles(theme) {
   text('One moment', '', 'Puzzles');
   const p = await pick(theme);
   if (!live()) return;
+  if (!p && inSession()) { app.advance(true); return; }
   if (!p) {
     text('No more puzzles', theme ? 'You have solved every one of these I have here.' : 'Connect to the internet to get fresh ones.', 'Puzzles');
     actions(theme && ['All puzzles', () => puzzles()], !theme && ['Try again', () => puzzles()]);
@@ -115,11 +116,12 @@ export async function puzzles(theme) {
   if (!res) return;
 
   score(p, res.clean);
+  tally(res.clean);
   const themes = (p.th || '').split(' ').map(themeName).filter(Boolean).slice(0, 3).join(', ');
   const bits = [res.note, p.played && `In the game you played ${p.played}.`, themes && `${themes[0].toUpperCase()}${themes.slice(1)}.`, !res.clean && 'It will come back.'];
   text(res.clean ? 'Solved' : 'Solved with help', bits.filter(Boolean).join(' '), theme || mine ? ctx : `Puzzle · ${rating()}`);
   const href = mine ? safeUrl(p.url) : `https://lichess.org/training/${encodeURIComponent(p.id)}`;
-  actions(['Next', () => puzzles(theme)], href && el('a', { className: 'quiet', href, target: '_blank', rel: 'noopener', textContent: 'See on the web' }), theme && ['All puzzles', () => puzzles()]);
+  actions(onward('Next', () => puzzles(theme)), href && el('a', { className: 'quiet', href, target: '_blank', rel: 'noopener', textContent: 'See on the web' }), theme && !inSession() && ['All puzzles', () => puzzles()]);
   if (!theme && app.state.puz.n % 5 === 0) { download(null, 3); if (app.state.gameCount) scan(6); }
 }
 

@@ -3,7 +3,7 @@
 const MIN = 60e3;
 const DAY = 864e5;
 
-export const NEW_PER_DAY = 10;
+export const NEW_PER_DAY = 12;
 // A line starts with your first four moves. The rest opens up once those sit well.
 export const FIRST_MOVES = 4;
 export const SITS = 2;

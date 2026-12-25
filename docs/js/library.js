@@ -1,6 +1,6 @@
 // Miniatures (short famous games and traps) and lessons (the staged course and your own PGN files).
 import { Chess } from '../vendor/chess.js';
-import { $, app, persist, el, quiet, text, actions, begin, setBoard, guide, openSheet, closeSheet } from './core.js';
+import { $, app, persist, el, quiet, text, actions, begin, setBoard, guide, openSheet, closeSheet, inSession, onward, pause } from './core.js';
 import { get, put } from './store.js';
 import { moveText } from './repertoire.js';
 import { puzzles, themeName } from './puzzles.js';
@@ -63,19 +63,20 @@ export async function miniatures(id) {
   try { list = await allMiniatures(); } catch { if (live()) offline('Miniatures'); return; }
   if (!live()) return;
   const m = list.find((x) => x.id === id) || list.find((x) => !app.state.mini[x.id]);
+  if (!m && inSession()) { app.advance(true); return; }
   if (!m) {
     text('You know them all', 'Every miniature is worth a second look.', 'Miniatures');
     actions(['All miniatures', miniatureList]);
     return;
   }
-  const more = ['All miniatures', miniatureList];
+  const more = inSession() ? null : ['All miniatures', miniatureList];
   text(m.t, m.i, m.w);
-  const res = await guide({ moves: m.m.split(' '), side: m.s, from: m.f || 0, alts: m.a, notes: m.n, title: m.t, sub: m.i, extra: [more], live });
+  const res = await guide({ moves: m.m.split(' '), side: m.s, from: m.f || 0, alts: m.a, notes: m.n, title: m.t, sub: m.i, extra: more ? [more] : [], live });
   if (!res) return;
   app.state.mini[m.id] = Date.now();
   persist();
   text(res.clean ? 'Beautiful' : m.t, [res.note, !m.k && `${Math.ceil(m.m.split(' ').length / 2)} moves.`].filter(Boolean).join(' '));
-  actions(['Next', () => miniatures()], ['Again', () => miniatures(m.id)], more);
+  actions(onward('Next', () => miniatures()), ['Again', () => miniatures(m.id)], more);
 }
 
 export async function miniatureList() {
@@ -84,7 +85,7 @@ export async function miniatureList() {
     const add = (title, items) => {
       if (!items.length) return;
       body.append(el('h2', { textContent: title }));
-      for (const m of items) body.append(row(m.t, `${m.w} · ${Math.ceil(m.m.split(' ').length / 2)} moves`, app.state.mini[m.id], () => { closeSheet(); miniatures(m.id); }));
+      for (const m of items) body.append(row(m.t, `${m.w} · ${Math.ceil(m.m.split(' ').length / 2)} moves`, app.state.mini[m.id], () => { closeSheet(); pause(); miniatures(m.id); }));
     };
     add('In your openings', list.filter((m) => m.near >= 5 && !m.own));
     add('Famous and forgotten games', list.filter((m) => !m.k && !m.own && m.near < 5));
@@ -100,6 +101,11 @@ async function course() {
   return { stages, lessons, books };
 }
 
+export async function nextLesson() {
+  const c = await course().catch(() => null);
+  return c?.lessons.find((x) => !app.state.lessons[x.id]) || null;
+}
+
 export async function lessons(id) {
   const live = begin('lessons');
   setBoard();
@@ -109,7 +115,7 @@ export async function lessons(id) {
   if (!live()) return;
   const mine = c.books.flatMap((b) => b.lessons);
   const l = [...c.lessons, ...mine].find((x) => x.id === id) || c.lessons.find((x) => !app.state.lessons[x.id]);
-  const more = ['All lessons', lessonList];
+  const more = inSession() ? null : ['All lessons', lessonList];
   if (!l) {
     text('Course complete', 'Every stage is done. Come back to any lesson, or add a book of your own.', 'Lessons');
     actions(more);
@@ -119,14 +125,15 @@ export async function lessons(id) {
   const peers = c.lessons.filter((x) => x.st === l.st);
   const ctx = stage < 0 ? l.w : `Stage ${stage + 1} · ${c.stages[stage].t} · ${peers.indexOf(l) + 1} of ${peers.length}`;
   text(l.t, l.i, ctx);
-  const res = await guide({ fen: l.fen, moves: l.m.split(' '), side: l.s, from: l.f || 0, alts: l.a, notes: l.n, title: l.t, sub: l.i, extra: [more], live });
+  const know = ['I know this', () => { app.state.lessons[l.id] = Date.now(); persist(); if (inSession()) nextLesson().then((n) => (n ? lessons(n.id) : app.advance(true))); else lessons(); }];
+  const res = await guide({ fen: l.fen, moves: l.m.split(' '), side: l.s, from: l.f || 0, alts: l.a, notes: l.n, title: l.t, sub: l.i, extra: [app.state.lessons[l.id] ? null : know, more].filter(Boolean), live });
   if (!res) return;
   app.state.lessons[l.id] = Date.now();
   persist();
   text(res.clean ? 'Well done' : l.t, [res.note, l.src && `${l.src}.`].filter(Boolean).join(' '));
   const order = stage < 0 ? mine : c.lessons;
   const next = order[order.indexOf(l) + 1];
-  actions(next && ['Next lesson', () => lessons(next.id)], l.th && [`Practise: ${themeName(l.th)}`, () => puzzles(l.th)], ['Again', () => lessons(l.id)], more);
+  actions(inSession() || next ? onward('Next lesson', () => lessons(next.id)) : null, l.th && !inSession() && [`Practise: ${themeName(l.th)}`, () => puzzles(l.th)], ['Again', () => lessons(l.id)], more);
 }
 
 export async function lessonList() {
@@ -137,7 +144,7 @@ export async function lessonList() {
       const items = c.lessons.filter((l) => l.st === s.id);
       const done = items.filter((l) => app.state.lessons[l.id]).length;
       body.append(el('h2', { textContent: `${i + 1}. ${s.t}` }), el('p', { className: 'mute small', textContent: `${s.d} · ${done} of ${items.length} done` }));
-      for (const l of items) body.append(row(l.t, l.src || l.i.split('. ')[0].replace(/\.$/, ''), app.state.lessons[l.id], () => { closeSheet(); lessons(l.id); }));
+      for (const l of items) body.append(row(l.t, l.src || l.i.split('. ')[0].replace(/\.$/, ''), app.state.lessons[l.id], () => { closeSheet(); pause(); lessons(l.id); }));
     });
     c.books.forEach((b) => {
       const del = quiet('Remove', async () => {
@@ -146,7 +153,7 @@ export async function lessonList() {
         lessonList();
       }, 'danger');
       body.append(el('div', { className: 'headrow' }, el('h2', { textContent: b.name }), del));
-      for (const l of b.lessons) body.append(row(l.t, moveText(l.m.split(' '), 6), app.state.lessons[l.id], () => { closeSheet(); lessons(l.id); }));
+      for (const l of b.lessons) body.append(row(l.t, moveText(l.m.split(' '), 6), app.state.lessons[l.id], () => { closeSheet(); pause(); lessons(l.id); }));
     });
     body.append(...bookForm(), ...reading());
   });
