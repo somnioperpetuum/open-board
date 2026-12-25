@@ -1,0 +1,2 @@
+# open-board
+Chess Trainer
